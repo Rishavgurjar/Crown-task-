@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CrownTask — Rewards & Tasks</title>
+<style>
+:root{--red:#e51d36;--dark:#171719;--muted:#73737d;--bg:#f5f5f7;--line:#ececf0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:#202027}
+header{background:var(--dark);color:#fff;padding:16px max(18px,calc((100% - 960px)/2));display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:22px;font-weight:900;letter-spacing:.4px}.logo b{color:var(--red)}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer;background:var(--red);color:white}
+button.secondary{background:#29292e}button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:960px;margin:auto;padding:20px 16px 90px}
+.hero{background:linear-gradient(120deg,#19191d,#49111c);color:white;border-radius:18px;padding:26px;margin:6px 0 18px}
+.hero h1{margin:0 0 8px;font-size:clamp(25px,5vw,36px)}.hero p{margin:0;color:#e6dce0;line-height:1.5}
+.balance{background:linear-gradient(115deg,#ed1c35,#a90c25);color:white;border-radius:16px;padding:20px;margin-bottom:16px}
+.balance small{opacity:.85}.balance strong{display:block;font-size:34px;margin:6px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{background:white;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.card h2,.card h3{margin:0 0 10px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tabs{display:flex;gap:8px;overflow:auto;margin:18px 0}.tabs button{white-space:nowrap;background:#fff;color:#333;border:1px solid var(--line)}.tabs button.active{background:var(--dark);color:#fff}
+input{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;margin:6px 0 12px;font:inherit}
+label{font-size:13px;font-weight:700}.hidden{display:none!important}
+.notice{background:#fff6e6;border:1px solid #f3dfb8;color:#77500c;padding:13px;border-radius:12px;font-size:12px;line-height:1.5;margin:14px 0}
+.task{display:flex;justify-content:space-between;gap:12px;align-items:center}.task p{margin:5px 0 0}
+#status{padding:10px 12px;border-radius:9px;background:#eee;font-size:13px;margin:10px 0;display:none}
+footer{text-align:center;color:#888;font-size:12px;padding:20px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.hero{padding:22px}.task{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><div class="logo">CROWN<b>TASK</b></div><button class="secondary" id="authBtn" onclick="authAction()">Sign in</button></header>
+<main>
+<section class="hero"><h1>Earn rewards. One task at a time.</h1><p>Discover eligible activities, submit your work and track review status transparently.</p></section>
+<div id="status"></div>
+<section class="balance"><small>Wallet balance</small><strong id="balance">₹0.00</strong><small id="walletNote">Connect your account to view your wallet.</small></section>
+<div class="grid">
+ <div class="card"><div class="muted">Tasks available</div><h2 id="taskCount">—</h2></div>
+ <div class="card"><div class="muted">Your completed tasks</div><h2 id="completedCount">—</h2></div>
+</div>
+<nav class="tabs">
+ <button class="active" data-page="tasks">Tasks</button><button data-page="wallet">Wallet & withdrawals</button><button data-page="referrals">Referrals</button><button data-page="history">History</button>
+</nav>
+<section id="tasks" class="page">
+ <div class="card"><div class="row"><h2>Available tasks</h2><button class="secondary" onclick="loadData()">Refresh</button></div><div id="taskList" class="muted">Sign in to load tasks.</div></div>
+</section>
+<section id="wallet" class="page hidden">
+ <div class="card"><h2>Withdrawal request</h2><p class="muted">Requests are reviewed by the platform. A request is not a guarantee of payment. Minimum limits and processing time are shown before submission.</p>
+ <label>UPI ID</label><input id="upi" placeholder="name@bank">
+ <label>Amount (₹)</label><input id="amount" type="number" min="1" placeholder="Enter amount">
+ <button onclick="requestWithdrawal()">Submit request</button></div>
+</section>
+<section id="referrals" class="page hidden">
+ <div class="card"><h2>Your referral code</h2><p id="refCode" class="muted">Sign in to view your code.</p><button class="secondary" onclick="copyReferral()">Copy code</button></div>
+</section>
+<section id="history" class="page hidden">
+ <div class="card"><h2>Activity history</h2><div id="historyList" class="muted">Sign in to view activity.</div></div>
+</section>
+<div class="notice"><b>Important:</b> CrownTask does not promise income. Rewards are available only for genuine, eligible tasks that are reviewed and approved. Never pay a joining fee or deposit to unlock withdrawals. Never share your password, OTP or UPI PIN.</div>
+<footer>© 2026 CrownTask · Support: add your verified support email before launch.</footer>
+</main>
+<script>
+let token=null, user=null, tasks=[], me=null;
+const $=id=>document.getElementById(id);
+function message(s){$('status').style.display='block';$('status').textContent=s}
+async function api(path,method='GET',body){if(!token)throw Error('Please sign in first.');let r=await fetch('/.netlify/functions/'+path,{method,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});let d=await r.json().catch(()=>({error:'Invalid server response'}));if(!r.ok)throw Error(d.error||'Request failed');return d}
+function authAction(){if(window.netlifyIdentity){if(token){window.netlifyIdentity.logout();token=null;user=null;location.reload()}else window.netlifyIdentity.open()}else message('Login service is not configured yet. Netlify Identity must be enabled and configured before launch.')}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(b.dataset.page).classList.remove('hidden')});
+async function loadData(){try{let [t,m,h]=await Promise.all([api('tasks'),api('me'),api('history')]);tasks=t.tasks||[];me=m;render();$('historyList').innerHTML=(h.items||[]).map(x=>`<p>${escapeHtml(x.description)} · ${escapeHtml(x.status)} · ₹${Number(x.amount||0).toFixed(2)}</p>`).join('')||'No activity yet.'}catch(e){message(e.message)}}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){$('balance').textContent='₹'+Number(me.balance||0).toFixed(2);$('walletNote').textContent='Approved rewards only';$('taskCount').textContent=tasks.length;$('completedCount').textContent=me.completed_count||0;$('refCode').textContent=me.referral_code||'Not available';$('taskList').innerHTML=tasks.map(t=>`<div class="card task"><div><b>${escapeHtml(t.title)}</b><p class="muted">${escapeHtml(t.description||'')}</p><small>Reward: ₹${Number(t.reward).toFixed(2)} · ${escapeHtml(t.status||'Available')}</small></div><button onclick="submitTask('${escapeHtml(t.id)}')">Submit</button></div>`).join('')||'No tasks available right now.'}
+async function submitTask(id){try{let note=prompt('Enter proof or a short note for this task:');if(note===null)return;await api('submit-task','POST',{task_id:id,proof:note});message('Task submitted for review. Rewards are credited only after approval.');await loadData()}catch(e){message(e.message)}}
+async function requestWithdrawal(){try{let upi=$('upi').value.trim(),amount=Number($('amount').value);if(!upi||!amount)throw Error('Enter a valid UPI ID and amount.');await api('withdraw','POST',{upi_id:upi,amount});message('Withdrawal request submitted for review.');$('amount').value='';await loadData()}catch(e){message(e.message)}}
+function copyReferral(){let s=$('refCode').textContent;navigator.clipboard?.writeText(s).then(()=>message('Referral code copied.')).catch(()=>message(s))}
+if(window.netlifyIdentity){window.netlifyIdentity.on('init',u=>{user=u;if(u){token=u.token.access_token;$('authBtn').textContent='Sign out';loadData()}else $('authBtn').textContent='Sign in'});window.netlifyIdentity.on('login',u=>{user=u;token=u.token.access_token;$('authBtn').textContent='Sign out';window.netlifyIdentity.close();loadData()});window.netlifyIdentity.on('logout',()=>{token=null;user=null;$('authBtn').textContent='Sign in';message('Signed out.')})}
+</script>
+<script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+</body></html>
